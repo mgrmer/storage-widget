@@ -2,7 +2,7 @@ import Foundation
 
 /// Keeps history as a CSV file that you can also open in Numbers or a spreadsheet.
 struct HistoryStore: Sendable {
-    /// Charts show a week; a month of records leaves room for comparisons and costs about 1.5 MB.
+    /// Charts show a week; a month of records leaves room for comparisons and costs about 1 MB.
     static let retention: TimeInterval = 30 * 24 * 60 * 60
 
     let url: URL
@@ -24,13 +24,22 @@ struct HistoryStore: Sendable {
     func append(_ records: [HistoryRecord]) throws {
         guard !records.isEmpty else { return }
         let lines = records.map { $0.csvLine + "\n" }.joined()
-        if let handle = try? FileHandle(forWritingTo: url) {
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: Data(lines.utf8))
-        } else {
+        guard FileManager.default.fileExists(atPath: url.path) else {
             try write(header: true, lines)
+            return
         }
+        // Any other failure to open must not fall through to a rewrite, or the log would be lost.
+        let handle = try FileHandle(forUpdating: url)
+        defer { try? handle.close() }
+        let end = try handle.seekToEnd()
+        var prefix = ""
+        if end > 0 {
+            // A crash or hand edit can leave the last line unterminated; don't glue a record onto it.
+            try handle.seek(toOffset: end - 1)
+            if try handle.read(upToCount: 1) != Data("\n".utf8) { prefix = "\n" }
+            try handle.seekToEnd()
+        }
+        try handle.write(contentsOf: Data((prefix + lines).utf8))
     }
 
     /// Rewrites the file without records older than the retention period and returns what is left.

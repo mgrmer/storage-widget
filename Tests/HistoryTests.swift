@@ -57,9 +57,8 @@ final class HistoryTests: XCTestCase {
     }
 
     func testStoreAppendsAndPrunesOldRecords() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let (store, folder) = temporaryStore()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = HistoryStore(url: folder.appending(path: "history.csv"))
         let old = HistoryRecord(time: start.addingTimeInterval(-31 * 86_400), diskFree: 1)
         let recent = HistoryRecord(time: start.addingTimeInterval(-86_400), diskFree: 2)
 
@@ -70,6 +69,51 @@ final class HistoryTests: XCTestCase {
         XCTAssertEqual(store.load(), [recent])
         let text = try String(contentsOf: store.url, encoding: .utf8)
         XCTAssertTrue(text.hasPrefix(HistoryRecord.csvHeader + "\n"))
+    }
+
+    private func temporaryStore() -> (HistoryStore, URL) {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        return (HistoryStore(url: folder.appending(path: "history.csv")), folder)
+    }
+
+    func testFailedAppendKeepsExistingHistory() throws {
+        let (store, folder) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let existing = (0..<5).map { HistoryRecord(time: start.addingTimeInterval(Double($0) * 300), diskFree: 1) }
+        try store.append(existing)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: store.url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: store.url.path) }
+
+        XCTAssertThrowsError(try store.append([HistoryRecord(time: start.addingTimeInterval(1_800))]))
+        XCTAssertEqual(store.load(), existing)
+    }
+
+    func testAppendAfterUnterminatedLineKeepsBothRecords() throws {
+        let (store, folder) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = HistoryRecord(time: start, diskFree: 1)
+        let second = HistoryRecord(time: start.addingTimeInterval(300), diskFree: 2)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data((HistoryRecord.csvHeader + "\n" + first.csvLine).utf8).write(to: store.url)
+
+        try store.append([second])
+        XCTAssertEqual(store.load(), [first, second])
+    }
+
+    func testForecastLineReachesZeroOnTheFullDate() {
+        let forecast = DiskForecast(latest: start, latestFree: 10 * gb, bytesPerDay: -5 * Double(gb), basedOn: 86_400)
+        let horizon = start.addingTimeInterval(7 * 86_400)
+        let line = forecast.line(until: horizon)
+        XCTAssertEqual(line.map(\.date), [start, start.addingTimeInterval(2 * 86_400), horizon])
+        XCTAssertEqual(line.map(\.free), [Double(10 * gb), 0, 0])
+
+        let slow = DiskForecast(latest: start, latestFree: 100 * gb, bytesPerDay: -2 * Double(gb), basedOn: 86_400)
+        XCTAssertEqual(slow.line(until: horizon).map(\.free), [Double(100 * gb), Double(86 * gb)])
+    }
+
+    func testLowDiskIsFlaggedBeforeForecastIsReady() {
+        let history = [HistoryRecord(time: start, diskFree: 15 * gb)]
+        XCTAssertEqual(HistoryAnalysis(records: history, now: start).disk.status, .watch)
     }
 
     func testCPUTicksHandleCounterWrap() {

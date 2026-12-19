@@ -41,7 +41,10 @@ final class HistoryRecorder {
 
     private func save(_ new: [HistoryRecord]) {
         guard !new.isEmpty else { return }
+        let ordered = records.last.map { last in new.allSatisfy { $0.time >= last.time } } ?? true
         records.append(contentsOf: new)
+        // The clock can move backwards; analysis expects time order.
+        if !ordered { records.sort { $0.time < $1.time } }
         do {
             try store.append(new)
         } catch {

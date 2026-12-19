@@ -28,6 +28,19 @@ struct DiskForecast: Sendable {
         Double(latestFree) + bytesPerDay * date.timeIntervalSince(latest) / 86_400
     }
 
+    /// The projected line from the latest reading to `horizon`, as (time, free bytes) points.
+    /// When the disk fills before the horizon, the line reaches zero on that day and stays there.
+    func line(until horizon: Date) -> [(date: Date, free: Double)] {
+        guard horizon > latest else { return [(latest, Double(latestFree))] }
+        if let days = daysUntil(0), days > 0 {
+            let full = latest.addingTimeInterval(days * 86_400)
+            if full < horizon {
+                return [(latest, Double(latestFree)), (full, 0), (horizon, 0)]
+            }
+        }
+        return [(latest, Double(latestFree)), (horizon, max(0, free(at: horizon)))]
+    }
+
     /// Days from the latest reading until free space falls to `bytes`; 0 if it already has, nil if it never will.
     func daysUntil(_ bytes: Int64) -> Double? {
         if latestFree <= bytes { return 0 }
@@ -50,6 +63,8 @@ struct HistoryAnalysis: Sendable {
     static let minimumVerdictSpan: TimeInterval = 3600
 
     let now: Date
+    /// The left edge of the charts: the start of the hour that holds the oldest reading in the window.
+    let chartStart: Date
     let records: [HistoryRecord]
     let hours: [HourBucket]
     /// How much of the window has data.
@@ -62,6 +77,8 @@ struct HistoryAnalysis: Sendable {
     init(records all: [HistoryRecord], now: Date = .now, calendar: Calendar = .current) {
         let records = all.filter { $0.time <= now && now.timeIntervalSince($0.time) <= Self.window }
         self.now = now
+        let windowStart = now.addingTimeInterval(-Self.window)
+        chartStart = calendar.dateInterval(of: .hour, for: windowStart)?.start ?? windowStart
         self.records = records
         coverage = min(Self.window, Double(records.count) * HistoryAccumulator.interval)
         hours = Self.buckets(records, calendar: calendar)
@@ -129,6 +146,10 @@ struct HistoryAnalysis: Sendable {
             if latest < 10 * DiskSpace.gigabyte {
                 return Verdict(status: .act, headline: "Almost full", detail: "\(free) free now.")
             }
+            if latest < 20 * DiskSpace.gigabyte {
+                return Verdict(status: .watch, headline: "Low space",
+                               detail: "\(free) free. A forecast appears after 12 hours of history.")
+            }
             return Verdict(status: .collecting, headline: "Collecting data",
                            detail: "\(free) free. A forecast appears after 12 hours of history.")
         }
@@ -166,7 +187,8 @@ struct HistoryAnalysis: Sendable {
         if !pressures.isEmpty {
             let elevated = share(pressures) { $0 >= .warning }
             let critical = share(pressures) { $0 == .critical }
-            let detail = "Pressure high \(percentText(elevated)) of the time; peak \(peak) of \(totalText)\(swapNote)."
+            let detail = "Pressure high in \(percentText(elevated)) of 5-minute periods; "
+                + "peak \(peak) of \(totalText)\(swapNote)."
             if critical >= 0.01 || elevated >= 0.10 {
                 return Verdict(status: .act, headline: "More memory would help", detail: detail)
             }
