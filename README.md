@@ -30,9 +30,9 @@ Choose **Hardware History…** from the menu (⌘Y) to see the last 7 days of di
 - **Memory**: memory in use, as Activity Monitor counts it (app, wired and compressed memory), its hourly peak, and swap. Shading marks hours when macOS reported elevated memory pressure.
 - **CPU**: the share of all cores in use, as an hourly average and the busiest minute.
 
-Each section gets a verdict: *Plenty of room*, *Keep an eye on it* or *Act soon*. Memory is rated mainly on memory pressure, because macOS keeps RAM full on purpose: high pressure 10% of the time, or critical pressure 1% of the time, suggests more memory would help. CPU is rated by how often the 5-minute average is above 80%. The disk forecast fits a straight line to the week's readings, so a single large download or cleanup moves it until newer readings outweigh it.
+Each section gets a verdict: *Plenty of room*, *Keep an eye on it* or *Act soon*. Memory is rated mainly on memory pressure, because macOS keeps RAM full on purpose: a 5-minute period counts as high or critical if any minute in it was, and high pressure in 10% of periods, or critical pressure in 1%, suggests more memory would help. CPU is rated by how often the 5-minute average is above 80%. The disk forecast fits a straight line to the week's readings, so a single large download or cleanup moves it until newer readings outweigh it.
 
-The app samples once a minute while it runs and saves a 5-minute summary to `~/Library/Containers/local.diskspace.app/Data/Library/Application Support/Disk Space/history.csv`. It keeps 30 days of summaries, about 1.5 MB. **Show Log in Finder** opens the file, which you can import into Numbers or another spreadsheet. Nothing is recorded while the Mac sleeps or the app is closed, so turn on **Open at Login** to cover the whole week.
+The app samples once a minute while it runs and saves a 5-minute summary to `~/Library/Containers/local.diskspace.app/Data/Library/Application Support/Disk Space/history.csv`. Debug builds use the `local.diskspace.monitor` container instead. It keeps 30 days of summaries, about 1 MB. **Show Log in Finder** opens the file, which you can import into Numbers or another spreadsheet. Nothing is recorded while the Mac sleeps or the app is closed, so turn on **Open at Login** to cover the whole week.
 
 ## Build and test
 

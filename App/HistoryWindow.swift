@@ -229,10 +229,9 @@ private struct DiskChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 2))
                 }
                 if let forecast = analysis.forecast {
-                    let gigabyte = Double(DiskSpace.gigabyte)
-                    ForEach([forecast.latest, horizon], id: \.self) { date in
-                        LineMark(x: .value("Time", date),
-                                 y: .value("Free", max(0, forecast.free(at: date) / gigabyte)),
+                    ForEach(forecast.line(until: horizon), id: \.date) { point in
+                        LineMark(x: .value("Time", point.date),
+                                 y: .value("Free", point.free / Double(DiskSpace.gigabyte)),
                                  series: .value("Segment", "forecast"))
                             .foregroundStyle(seriesBlue.opacity(0.7))
                             .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
@@ -263,15 +262,16 @@ private struct DiskChart: View {
                         }
                 }
             }
-            .chartXScale(domain: analysis.now.addingTimeInterval(-HistoryAnalysis.window)...horizon)
-            .chartYScale(domain: 0...yMax(hours))
+            .chartXScale(domain: analysis.chartStart...horizon)
+            .chartYScale(domain: 0...yMax(hours, horizon: horizon))
             .chartXSelection(value: $selection)
             .dailyAxis()
         }
     }
 
-    private func yMax(_ hours: [HourBucket]) -> Double {
-        let peak = hours.compactMap(\.diskFreeGB).max() ?? 0
+    private func yMax(_ hours: [HourBucket], horizon: Date) -> Double {
+        let projected = analysis.forecast?.line(until: horizon).map { $0.free / Double(DiskSpace.gigabyte) } ?? []
+        let peak = (hours.compactMap(\.diskFreeGB) + projected).max() ?? 0
         return max(30, peak * 1.15)
     }
 }
@@ -296,7 +296,7 @@ private struct MemoryChart: View {
                 ForEach(hours) { hour in
                     if let pressure = hour.pressure, pressure > .normal {
                         RectangleMark(xStart: .value("Time", hour.time),
-                                      xEnd: .value("Time", hour.time.addingTimeInterval(3600)))
+                                      xEnd: .value("Time", min(analysis.now, hour.time.addingTimeInterval(3600))))
                             .foregroundStyle((pressure == .critical ? DiskSpace.Level.critical : .low)
                                 .color.opacity(0.16))
                     }
@@ -341,7 +341,7 @@ private struct MemoryChart: View {
                         }
                 }
             }
-            .chartXScale(domain: analysis.now.addingTimeInterval(-HistoryAnalysis.window)...analysis.now)
+            .chartXScale(domain: analysis.chartStart...analysis.now)
             .chartXSelection(value: $selection)
             .dailyAxis()
             .chartLegend(.hidden)
@@ -392,7 +392,7 @@ private struct CPUChart: View {
                         }
                 }
             }
-            .chartXScale(domain: analysis.now.addingTimeInterval(-HistoryAnalysis.window)...analysis.now)
+            .chartXScale(domain: analysis.chartStart...analysis.now)
             .chartYScale(domain: 0...1)
             .chartYAxis {
                 AxisMarks(values: [0, 0.25, 0.5, 0.75, 1]) { value in
