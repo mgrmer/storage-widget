@@ -11,6 +11,8 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let notifications = LowSpaceNotifications()
     private let defaults = UserDefaults.standard
     private lazy var panel = FloatingPanel(menu: menu)
+    private let history = HistoryRecorder()
+    private var historyWindow: HistoryWindow?
     private var disk: DiskSpace?
 
     static func main() {
@@ -38,14 +40,22 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { await notifications.start() }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        history.flush()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showPanel()
         return false
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        if urls.contains(where: { $0.scheme == "diskspace-widget" && $0.host == "show" }) {
-            showPanel()
+        for url in urls where url.scheme == "diskspace-widget" {
+            switch url.host {
+            case "show": showPanel()
+            case "history": showHistory()
+            default: break
+            }
         }
     }
 
@@ -58,6 +68,7 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         disk = DiskSpace.read()
         panel.display(disk)
         notifications.update(disk)
+        history.sample(disk: disk)
         updateStatusItem()
         if reloadWidget || previousLevel != disk?.level {
             WidgetCenter.shared.reloadTimelines(ofKind: "DiskSpace")
@@ -85,6 +96,7 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         item(disk.map { "\($0.name) · \($0.freeText) GB free" } ?? "Disk unavailable", nil)
         item("Refresh Now", #selector(refreshNow), key: "r")
+        item("Hardware History…", #selector(showHistory), key: "y")
         item("Storage Settings…", #selector(openStorage))
         menu.addItem(.separator())
         item(panel.isVisible ? "Hide Floating Widget" : "Show Floating Widget", #selector(togglePanel))
@@ -135,6 +147,13 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             NSAlert(error: error).runModal()
         }
+    }
+
+    @objc private func showHistory() {
+        let window = historyWindow ?? HistoryWindow(recorder: history)
+        historyWindow = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     @objc private func openStorage() {
