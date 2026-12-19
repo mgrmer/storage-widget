@@ -22,6 +22,18 @@ The app checks about once a minute and when the Mac wakes. The desktop widget re
 
 Disk Space reads the startup volume's available capacity without scanning files or counting space macOS might reclaim. It compares bytes before formatting the display. One GB is 1,000,000,000 bytes. An unavailable reading triggers a retry and leaves the warning state unchanged.
 
+## Hardware history
+
+Choose **Hardware History…** from the menu (⌘Y) to see the last 7 days of disk, memory and CPU use. The window shows:
+
+- **Free disk space**, with a dashed line that extends this week's trend 7 days ahead, and an estimate of when the disk reaches the 20 GB warning and becomes full.
+- **Memory**: memory in use, as Activity Monitor counts it (app, wired and compressed memory), its hourly peak, and swap. Shading marks hours when macOS reported elevated memory pressure.
+- **CPU**: the share of all cores in use, as an hourly average and the busiest minute.
+
+Each section gets a verdict: *Plenty of room*, *Keep an eye on it* or *Act soon*. Memory is rated mainly on memory pressure, because macOS keeps RAM full on purpose: high pressure 10% of the time, or critical pressure 1% of the time, suggests more memory would help. CPU is rated by how often the 5-minute average is above 80%. The disk forecast fits a straight line to the week's readings, so a single large download or cleanup moves it until newer readings outweigh it.
+
+The app samples once a minute while it runs and saves a 5-minute summary to `~/Library/Containers/local.diskspace.app/Data/Library/Application Support/Disk Space/history.csv`. It keeps 30 days of summaries, about 1.5 MB. **Show Log in Finder** opens the file, which you can import into Numbers or another spreadsheet. Nothing is recorded while the Mac sleeps or the app is closed, so turn on **Open at Login** to cover the whole week.
+
 ## Build and test
 
 Use Xcode 16 or later. Open `Disk Space.xcodeproj` and run the **Disk Space** scheme for the floating panel. Debug and release builds use separate bundle identifiers.
