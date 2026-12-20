@@ -3,6 +3,8 @@ import Foundation
 struct VPSReading {
     let disk: DiskSpace
     let load: SystemLoad
+    let memoryUsedBytes: Int64
+    let memoryTotalBytes: Int64
 
     // The sample contains CPU ticks, available/total RAM and available/total disk in KiB.
     init?(_ line: String) {
@@ -11,12 +13,14 @@ struct VPSReading {
               let busy = Int64(fields[1]), let ticks = Int64(fields[2]),
               ticks > 0, (0...ticks).contains(busy),
               let available = Int64(fields[3]), let memory = Int64(fields[4]),
-              memory > 0, (0...memory).contains(available),
+              (1...Int64.max / 1024).contains(memory), (0...memory).contains(available),
               let free = Int64(fields[5]), let capacity = Int64(fields[6]),
               (1...Int64.max / 1024).contains(capacity), (0...capacity).contains(free),
               let disk = DiskSpace(name: "VPS", freeBytes: free * 1024, totalBytes: capacity * 1024)
         else { return nil }
         self.disk = disk
+        memoryUsedBytes = (memory - available) * 1024
+        memoryTotalBytes = memory * 1024
         load = SystemLoad(cpu: Double(busy) / Double(ticks), memory: Double(memory - available) / Double(memory))
     }
 }

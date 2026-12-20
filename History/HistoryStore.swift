@@ -7,9 +7,9 @@ struct HistoryStore: Sendable {
 
     let url: URL
 
-    static var standard: HistoryStore {
+    static var directory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return HistoryStore(url: base.appending(path: "Disk Space/history.csv"))
+        return base.appending(path: "Disk Space", directoryHint: .isDirectory)
     }
 
     func load() -> [HistoryRecord] {

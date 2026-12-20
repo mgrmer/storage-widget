@@ -77,7 +77,7 @@ struct DiskSpaceWidget: Widget {
             DiskWidgetView(entry: entry)
         }
         .configurationDisplayName("Disk Space")
-        .description("See disk, CPU and RAM usage on your Mac and optional Linux VPS. Click History for seven days of Mac readings.")
+        .description("See disk, CPU and RAM usage on your Mac and optional Linux VPS. Click History for seven days of readings.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }

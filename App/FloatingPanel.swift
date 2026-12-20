@@ -57,7 +57,7 @@ final class FloatingPanel: NSPanel {
         let history = NSHostingView(rootView:
             Button(action: showHistory) { HistoryLabel(layout: .floating) }
                 .buttonStyle(.plain)
-                .help("Show seven days of Mac hardware history")
+                .help("Show seven days of hardware history")
         )
         history.sizingOptions = []
         history.frame = NSRect(x: 16, y: 12, width: frame.width - 32, height: 26)

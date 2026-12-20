@@ -245,6 +245,6 @@ struct HistoryLabel: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("History")
-        .accessibilityHint("Show seven days of Mac disk, memory and CPU usage")
+        .accessibilityHint("Show seven days of disk, memory and CPU usage")
     }
 }

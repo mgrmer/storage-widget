@@ -14,7 +14,7 @@ struct HistoryRecord: Equatable, Sendable {
     var diskTotal: Int64?
     /// Average share of all CPU cores in use, 0...1.
     var cpuAverage: Double?
-    /// Busiest one-minute reading in the window, 0...1.
+    /// Busiest CPU sample in the window, 0...1.
     var cpuPeak: Double?
     var memoryUsed: Int64?
     var memoryPeak: Int64?
@@ -67,7 +67,7 @@ struct HistoryRecord: Equatable, Sendable {
     }
 }
 
-/// A single reading taken on the app's one-minute refresh.
+/// A local or remote reading with its own sampling time.
 struct HardwareSnapshot: Sendable {
     var time: Date
     var disk: DiskSpace?
@@ -82,7 +82,7 @@ struct MemoryReading: Equatable, Sendable {
     var pressure: MemoryPressure?
 }
 
-/// Folds one-minute snapshots into five-minute records so a week of history stays small.
+/// Folds snapshots into five-minute records at each machine’s own sampling rate.
 struct HistoryAccumulator: Sendable {
     static let interval: TimeInterval = 5 * 60
     /// A longer silence means the Mac slept or the app was closed; the window closes early.
@@ -102,7 +102,7 @@ struct HistoryAccumulator: Sendable {
     /// Adds a snapshot and returns any records that are now complete, oldest first.
     mutating func add(_ snapshot: HardwareSnapshot) -> [HistoryRecord] {
         var finished: [HistoryRecord] = []
-        if let last, snapshot.time.timeIntervalSince(last.time) > Self.maximumGap,
+        if let last, !(0...Self.maximumGap).contains(snapshot.time.timeIntervalSince(last.time)),
            let record = flush() {
             finished.append(record)
         }
@@ -130,6 +130,11 @@ struct HistoryAccumulator: Sendable {
     /// Ends the current window early, for example when the app quits.
     mutating func flush() -> HistoryRecord? {
         defer { self = HistoryAccumulator() }
+        return summary
+    }
+
+    /// Display the first readings immediately without writing incomplete periods on every poll.
+    var summary: HistoryRecord? {
         guard let last else { return nil }
         return HistoryRecord(
             time: last.time,
@@ -137,11 +142,18 @@ struct HistoryAccumulator: Sendable {
             diskTotal: disk?.totalBytes,
             cpuAverage: cpu.isEmpty ? nil : cpu.reduce(0, +) / Double(cpu.count),
             cpuPeak: cpu.max(),
-            memoryUsed: memory.isEmpty ? nil : memory.reduce(0, +) / Int64(memory.count),
+            memoryUsed: averageMemory,
             memoryPeak: memory.max(),
             memoryTotal: memoryTotal,
             swapUsed: swap,
             pressure: pressure
         )
+    }
+
+    // Divide first so multiple large, valid remote values cannot overflow their sum.
+    private var averageMemory: Int64? {
+        let count = Int64(memory.count)
+        guard count > 0 else { return nil }
+        return memory.reduce(0) { $0 + $1 / count } + memory.reduce(0) { $0 + $1 % count } / count
     }
 }

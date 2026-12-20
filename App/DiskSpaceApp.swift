@@ -91,7 +91,10 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func monitorVPS(_ enabled: Bool, startingUp: Bool = false) {
         vpsUpdates?.cancel()
-        if !startingUp { vps = enabled ? .connecting : .disabled }
+        if !startingUp {
+            vps = enabled ? .connecting : .disabled
+            history.updateVPS(vps)
+        }
         panel.display(disk, load: load, vps: vps)
         guard enabled else {
             VPSSnapshot.save(nil)
@@ -103,6 +106,7 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let snapshot = await VPSSampler.sample()
                 guard !Task.isCancelled else { return }
                 vps = snapshot?.status(at: .now) ?? .disabled
+                history.updateVPS(vps, at: snapshot?.date ?? .now)
                 VPSSnapshot.save(snapshot)
                 panel.display(disk, load: load, vps: vps)
                 guard let snapshot else { return }

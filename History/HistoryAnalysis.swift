@@ -67,25 +67,34 @@ struct HistoryAnalysis: Sendable {
     let chartStart: Date
     let records: [HistoryRecord]
     let hours: [HourBucket]
-    /// How much of the window has data.
+    let savedCount: Int
+    /// Approximate coverage for assessments. A period saved on quit can be shorter than five minutes.
     let coverage: TimeInterval
     let forecast: DiskForecast?
     let disk: Verdict
     let memory: Verdict
     let cpu: Verdict
 
-    init(records all: [HistoryRecord], now: Date = .now, calendar: Calendar = .current) {
-        let records = all.filter { $0.time <= now && now.timeIntervalSince($0.time) <= Self.window }
+    init(records all: [HistoryRecord], pending: HistoryRecord? = nil,
+         now: Date = .now, calendar: Calendar = .current) {
+        let saved = all.filter { (0...Self.window).contains(now.timeIntervalSince($0.time)) }
+        var records = saved
+        if let pending, (0...Self.window).contains(now.timeIntervalSince(pending.time)) {
+            // Show the current period immediately. Only completed periods count toward coverage.
+            let index = records.lastIndex { $0.time <= pending.time }.map { $0 + 1 } ?? 0
+            records.insert(pending, at: index)
+        }
         self.now = now
         let windowStart = now.addingTimeInterval(-Self.window)
         chartStart = calendar.dateInterval(of: .hour, for: windowStart)?.start ?? windowStart
         self.records = records
-        coverage = min(Self.window, Double(records.count) * HistoryAccumulator.interval)
+        savedCount = saved.count
+        coverage = min(Self.window, Double(savedCount) * HistoryAccumulator.interval)
         hours = Self.buckets(records, calendar: calendar)
-        forecast = Self.forecast(records)
+        forecast = Self.forecast(saved)
         disk = Self.diskVerdict(records, forecast: forecast)
-        memory = Self.memoryVerdict(records, coverage: coverage)
-        cpu = Self.cpuVerdict(records, coverage: coverage)
+        memory = Self.memoryVerdict(saved, coverage: coverage)
+        cpu = Self.cpuVerdict(saved, coverage: coverage)
     }
 
     // MARK: Buckets
@@ -98,7 +107,7 @@ struct HistoryAnalysis: Sendable {
         var previous: Date?
         return groups.keys.sorted().map { hour in
             let group = groups[hour]!
-            if let previous, hour.timeIntervalSince(previous) > 2 * 3600 { segment += 1 }
+            if let previous, hour.timeIntervalSince(previous) > 3600 { segment += 1 }
             previous = hour
             return HourBucket(
                 time: hour,
@@ -144,7 +153,7 @@ struct HistoryAnalysis: Sendable {
         let free = gbText(Double(latest) / gb)
         guard let forecast else {
             if latest < 10 * DiskSpace.gigabyte {
-                return Verdict(status: .act, headline: "Almost full", detail: "\(free) free now.")
+                return Verdict(status: .act, headline: "Almost full", detail: "\(free) free at the last reading.")
             }
             if latest < 20 * DiskSpace.gigabyte {
                 return Verdict(status: .watch, headline: "Low space",
@@ -166,7 +175,7 @@ struct HistoryAnalysis: Sendable {
         let toFull = forecast.daysUntil(0) ?? .infinity
         let toLow = forecast.daysUntil(20 * DiskSpace.gigabyte) ?? .infinity
         let status: Verdict.Status = toLow < 14 ? .act : toLow < 60 ? .watch : .good
-        let lowNote = toLow > 0 && toLow < toFull ? "; low-space warning in \(daysText(toLow))" : ""
+        let lowNote = toLow > 0 && toLow < toFull ? ". Below 20 GB in \(daysText(toLow))" : ""
         return Verdict(status: status, headline: "Full in \(daysText(toFull))", detail: usage + lowNote + ".")
     }
 
@@ -187,8 +196,8 @@ struct HistoryAnalysis: Sendable {
         if !pressures.isEmpty {
             let elevated = share(pressures) { $0 >= .warning }
             let critical = share(pressures) { $0 == .critical }
-            let detail = "Pressure high in \(percentText(elevated)) of 5-minute periods; "
-                + "peak \(peak) of \(totalText)\(swapNote)."
+            let detail = "Pressure high in \(percentText(elevated)) of 5-minute periods. "
+                + "Peak \(peak) of \(totalText)\(swapNote)."
             if critical >= 0.01 || elevated >= 0.10 {
                 return Verdict(status: .act, headline: "More memory would help", detail: detail)
             }
@@ -196,12 +205,12 @@ struct HistoryAnalysis: Sendable {
                 return Verdict(status: .watch, headline: "Tight at times", detail: detail)
             }
             return Verdict(status: .good, headline: "Enough memory",
-                           detail: "Pressure stayed normal; peak \(peak) of \(totalText)\(swapNote).")
+                           detail: "Pressure stayed normal. Peak \(peak) of \(totalText)\(swapNote).")
         }
 
         // Without pressure readings, fall back to how full RAM ran and how much spilled to swap.
         let used = percentile(readings.compactMap(\.memoryUsed).map { Double($0) / Double(total) }, 0.95) ?? 0
-        let detail = "Usually below \(percentText(used)) full; peak \(peak) of \(totalText)\(swapNote)."
+        let detail = "Usually below \(percentText(used)) full. Peak \(peak) of \(totalText)\(swapNote)."
         if used >= 0.95 && swap >= 0.25 * Double(total) {
             return Verdict(status: .act, headline: "More memory would help", detail: detail)
         }
@@ -220,7 +229,9 @@ struct HistoryAnalysis: Sendable {
                            detail: "A verdict appears after an hour of history.")
         }
         let busy = share(loads) { $0 >= 0.8 }
-        let detail = "Average \(percentText(average)); above 80% for \(percentText(busy)) of the time."
+        let detail = "Average \(percentText(average)). " + (busy == 0
+            ? "Stayed below 80%."
+            : "At least 80% busy in \(percentText(busy)) of periods.")
         if busy >= 0.10 { return Verdict(status: .act, headline: "Often maxed out", detail: detail) }
         if busy >= 0.02 { return Verdict(status: .watch, headline: "Busy at times", detail: detail) }
         return Verdict(status: .good, headline: "Plenty of headroom", detail: detail)

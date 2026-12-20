@@ -12,7 +12,7 @@ The floating panel updates CPU and RAM about every two seconds. Hiding it pauses
 
 To [add a desktop widget](https://support.apple.com/guide/mac-help/mchl52be5da5/mac), right-click the wallpaper, choose **Edit Widgets**, and search for **Disk Space**. Choose the small or medium size. If macOS dims desktop widgets, the warning text and triangle still show the disk's status.
 
-Click **History** at the bottom of the floating panel or either desktop widget to open the seven-day charts for your Mac. Click anywhere else on a desktop widget to open the live panel.
+Click **History** at the bottom of the floating panel or either desktop widget to open the seven-day charts for your Mac and optional VPS. Click anywhere else on a desktop widget to open the live panel.
 
 ## Monitor a Linux VPS over SSH
 
@@ -56,15 +56,19 @@ Disk Space reads the startup volume's available capacity without scanning files 
 
 ## Hardware history
 
-Click **History** or choose **Hardware History…** from the menu (⌘Y). The window covers the last seven days of disk, memory and CPU use on your Mac. VPS readings appear only in the live panel and desktop snapshots.
+Click **History** or choose **Hardware History…** from the menu (⌘Y). If you monitor a VPS, the window opens in **Both** with the Mac on the left and the VPS on the right. Choose **Mac** or **VPS** for a full-width view. Disk Space remembers your choice. Filtering only changes the display. Each machine keeps recording independently.
 
-- **Free disk space**, with a dashed line that extends this week's trend 7 days ahead, and an estimate of when the disk reaches the 20 GB warning and becomes full.
-- **Memory**: memory in use, as Activity Monitor counts it (app, wired and compressed memory), its hourly peak, and swap. Shading marks hours when macOS reported elevated memory pressure.
-- **CPU**: the share of all cores in use, as an hourly average and the busiest minute.
+<img src="assets/history.png" width="900" alt="Example seven-day history with separate Mac and VPS columns for free disk space, memory and CPU.">
 
-Each section gets a verdict: *Plenty of room*, *Keep an eye on it* or *Act soon*. Memory is rated mainly on memory pressure, because macOS keeps RAM full on purpose: a 5-minute period counts as high or critical if any minute in it was, and high pressure in 10% of periods, or critical pressure in 1%, suggests more memory would help. CPU is rated by how often the 5-minute average is above 80%. The disk forecast fits a straight line to the week's readings, so a single large download or cleanup moves it until newer readings outweigh it.
+Each column shows the latest readings, the number of summaries saved in the last week and the last sample time. The charts share a time range. Each machine has its own disk and memory scales, thresholds and forecasts. A dot marks the first hour of data. Hours with no readings leave a gap.
 
-The app samples once a minute while it runs and saves a 5-minute summary to `~/Library/Containers/local.diskspace.app/Data/Library/Application Support/Disk Space/history.csv`. Debug builds use the `local.diskspace.monitor` container instead. It keeps 30 days of summaries, about 1 MB. **Show Log in Finder** opens the file, which you can import into Numbers or another spreadsheet. Nothing is recorded while the Mac sleeps or the app is closed, so turn on **Open at Login** to cover the whole week.
+- **Free disk space** shows hourly averages in GB. After at least 12 hours of readings, a dashed line projects the trend seven days ahead. A large download or cleanup can shift this estimate.
+- **Memory** shows hourly averages and peaks. The Mac also reports swap and memory pressure. Shading marks hours with elevated pressure. The VPS reports used memory from Linux’s total and available RAM.
+- **CPU** shows average and peak usage across all cores. The app samples the Mac once a minute and reuses the VPS readings it already collects over SSH. Peak values reflect the highest sample for each machine.
+
+The app shows the current five-minute period as readings arrive. It saves completed summaries on the Mac and saves the partial period when you quit. Pausing VPS monitoring keeps the existing log. Offline periods add no VPS readings. History starts when monitoring begins and cannot reconstruct earlier activity. Turn on **Open at Login** to keep collecting after a restart.
+
+**Show Logs** reveals the saved CSV files for the visible machines in Finder. The app keeps 30 days of summaries under `~/Library/Containers/local.diskspace.app/Data/Library/Application Support/Disk Space/`. The original `history.csv` contains Mac data. The optional `history-vps.csv` contains readings from the configured VPS. If you switch servers, archive that file while the app is closed before monitoring the new server. Debug builds use the `local.diskspace.monitor` container.
 
 ## Build and test
 
