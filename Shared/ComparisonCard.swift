@@ -5,7 +5,6 @@ struct ComparisonCard: View {
     let load: SystemLoad
     let vps: VPSStatus
     let layout: DiskCard.Layout
-    let date: Date?
     let ink: Color
     let accent: Color
     let monochrome: Bool
@@ -15,7 +14,7 @@ struct ComparisonCard: View {
     private var separator: some View { Rectangle().fill(ink.opacity(0.16)) }
 
     var body: some View {
-        let columns = compact ? AnyLayout(VStackLayout(spacing: 7)) : AnyLayout(HStackLayout(spacing: 13))
+        let columns = compact ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 13))
         columns {
             machine(remote: false, disk: disk, load: load, color: accent)
             if compact { separator.frame(height: 1) } else { separator.frame(width: 1) }
@@ -29,7 +28,7 @@ struct ComparisonCard: View {
         .foregroundStyle(ink)
         .monospacedDigit()
         .padding(.horizontal, compact ? 12 : 16)
-        .padding(.vertical, compact ? 11 : 14)
+        .padding(.top, compact ? 10 : 13)
     }
 
     private func machine(remote: Bool, disk: DiskSpace?, load: SystemLoad?, color: Color) -> some View {
@@ -43,8 +42,6 @@ struct ComparisonCard: View {
                 Spacer(minLength: 0)
                 if compact, let disk {
                     Text("\(disk.freeText) GB free").foregroundStyle(color).minimumScaleFactor(0.65)
-                } else if remote, layout == .medium, let date {
-                    Text(date, style: .time).font(.caption).foregroundStyle(ink.opacity(0.65))
                 }
             }
             .font(.system(size: compact ? 12 : 14, weight: .semibold))
@@ -52,7 +49,7 @@ struct ComparisonCard: View {
             if let disk {
                 if !compact {
                     Text(disk.freeText)
-                        .font(.system(size: layout == .floating ? 34 : 29, weight: .semibold, design: .rounded))
+                        .font(.system(size: layout == .floating ? 34 : 26, weight: .semibold, design: .rounded))
                         .foregroundStyle(color)
                         .minimumScaleFactor(0.5)
                     ViewThatFits(in: .horizontal) {
@@ -84,7 +81,7 @@ struct ComparisonCard: View {
                     }
                 } else {
                     metric("CPU", value: load.cpuText)
-                        .padding(.bottom, 4)
+                        .padding(.bottom, layout == .medium ? 2 : 4)
                     metric("RAM", value: load.memoryText)
                 }
             } else {
@@ -112,7 +109,7 @@ struct ComparisonCard: View {
                 .fixedSize()
             if !compact { Spacer(minLength: 0) }
             Text(value)
-                .font(.system(size: compact ? 12 : 14, weight: .semibold, design: .rounded))
+                .font(.system(size: layout == .floating ? 14 : 12, weight: .semibold, design: .rounded))
                 .minimumScaleFactor(0.65)
         }
     }

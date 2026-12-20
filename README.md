@@ -10,9 +10,9 @@ Open **Disk Space** in Applications. Drag the panel to move it. Click the three 
 
 The floating panel updates CPU and RAM about every two seconds. Hiding it pauses those readings. CPU shows the percentage of time all cores combined were busy during the last interval. The first reading takes two samples. RAM estimates the share of physical memory in use by apps, wired memory and compressed data. It excludes file caches and purgeable app memory.
 
-To [add a desktop widget](https://support.apple.com/guide/mac-help/mchl52be5da5/mac), right-click the wallpaper, choose **Edit Widgets**, and search for **Disk Space**. Choose the small or medium size. Clicking a widget shows the floating panel. If macOS dims desktop widgets, the warning text and triangle still show the disk's status.
+To [add a desktop widget](https://support.apple.com/guide/mac-help/mchl52be5da5/mac), right-click the wallpaper, choose **Edit Widgets**, and search for **Disk Space**. Choose the small or medium size. If macOS dims desktop widgets, the warning text and triangle still show the disk's status.
 
-Both desktop sizes show a snapshot. Click the widget for live CPU and RAM usage.
+Click **History** at the bottom of the floating panel or either desktop widget to open the seven-day charts for your Mac. Click anywhere else on a desktop widget to open the live panel.
 
 ## Monitor a Linux VPS over SSH
 
@@ -38,7 +38,7 @@ A sandboxed helper asks macOS to run the script. Quit and reopen Disk Space afte
 
 The app samples the server about every 10 seconds, even with the panel hidden. It reuses the SSH connection for up to 30 seconds between requests. A failed sample shows **Offline** and the app retries after 30 seconds. CPU is the share of all virtual CPU time spent working over a one-second interval. RAM is the share of `MemTotal` that Linux reports as unavailable. Disk space comes from `df -Pk /`.
 
-Keep the Mac app running for VPS snapshots. At each refresh, the desktop widget reads the latest sample from the app's shared container. It marks samples older than 35 seconds offline. The medium widget shows the snapshot time. Debug builds can test the panel with a user script in `~/Library/Application Scripts/local.diskspace.monitor.sampler/`. Only signed release builds share readings with the desktop widgets.
+Keep the Mac app running for VPS snapshots. At each refresh, the desktop widget reads the latest sample from the app's shared container. It marks samples older than 35 seconds offline. Both widget sizes show the snapshot time beside **History**. Debug builds can test the panel with a user script in `~/Library/Application Scripts/local.diskspace.monitor.sampler/`. Only signed release builds share readings with the desktop widgets.
 
 ## Mac disk warnings
 
@@ -56,7 +56,7 @@ Disk Space reads the startup volume's available capacity without scanning files 
 
 ## Hardware history
 
-Choose **Hardware History…** from the menu (⌘Y) to see the last 7 days of disk, memory and CPU use. The window shows:
+Click **History** or choose **Hardware History…** from the menu (⌘Y). The window covers the last seven days of disk, memory and CPU use on your Mac. VPS readings appear only in the live panel and desktop snapshots.
 
 - **Free disk space**, with a dashed line that extends this week's trend 7 days ahead, and an estimate of when the disk reaches the 20 GB warning and becomes full.
 - **Memory**: memory in use, as Activity Monitor counts it (app, wired and compressed memory), its hourly peak, and swap. Shading marks hours when macOS reported elevated memory pressure.

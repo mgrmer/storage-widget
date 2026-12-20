@@ -45,16 +45,28 @@ private struct DiskWidgetView: View {
     let entry: DiskEntry
 
     var body: some View {
-        DiskCard(
-            disk: entry.disk,
-            load: entry.load,
-            layout: family == .systemSmall ? .small : .medium,
-            date: entry.date,
-            monochrome: mode != .fullColor,
-            vps: entry.vps
-        )
+        let layout: DiskCard.Layout = family == .systemSmall ? .small : .medium
+        let monochrome = mode != .fullColor
+        VStack(spacing: 5) {
+            DiskCard(disk: entry.disk, load: entry.load, layout: layout,
+                     monochrome: monochrome, vps: entry.vps)
+            HStack(spacing: 4) {
+                Text(entry.date, style: .time)
+                    .font(.system(size: layout == .small ? 10 : 12, weight: .medium))
+                    .foregroundStyle((monochrome ? Color.primary : .white).opacity(0.7))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Link(destination: WidgetDestination.history.url) {
+                    HistoryLabel(layout: layout, monochrome: monochrome)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, layout == .small ? 12 : 16)
+            .padding(.bottom, layout == .small ? 8 : 10)
+        }
         .containerBackground(for: .widget) { DiskBackground(level: entry.disk?.level) }
-        .widgetURL(URL(string: "diskspace-widget://show"))
+        .widgetURL(WidgetDestination.panel.url)
     }
 }
 
@@ -65,7 +77,7 @@ struct DiskSpaceWidget: Widget {
             DiskWidgetView(entry: entry)
         }
         .configurationDisplayName("Disk Space")
-        .description("See disk, CPU and RAM usage on your Mac and optional Linux VPS. Click for live readings.")
+        .description("See disk, CPU and RAM usage on your Mac and optional Linux VPS. Click History for seven days of Mac readings.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }

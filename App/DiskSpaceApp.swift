@@ -10,7 +10,7 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let menu = NSMenu()
     private let notifications = LowSpaceNotifications()
     private let defaults = UserDefaults.standard
-    private lazy var panel = FloatingPanel(menu: menu)
+    private lazy var panel = FloatingPanel(menu: menu) { [weak self] in self?.showHistory() }
     private let history = HistoryRecorder()
     private var historyWindow: HistoryWindow?
     private var disk: DiskSpace?
@@ -58,11 +58,11 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where url.scheme == "diskspace-widget" {
-            switch url.host {
-            case "show": showPanel()
-            case "history": showHistory()
-            default: break
+        for url in urls {
+            switch WidgetDestination(url: url) {
+            case .panel: showPanel()
+            case .history: showHistory()
+            case nil: continue
             }
         }
     }

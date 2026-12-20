@@ -9,6 +9,7 @@ private struct PanelFace: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
         DiskCard(disk: disk, load: load, layout: .floating, vps: vps)
+            .padding(.bottom, 46)
             .background(DiskBackground(level: disk?.level))
             .clipShape(shape)
             .overlay(shape.strokeBorder(.white.opacity(0.13), lineWidth: 1))
@@ -34,7 +35,7 @@ private final class DraggableFace: NSHostingView<PanelFace> {
 final class FloatingPanel: NSPanel {
     private let face = DraggableFace(rootView: PanelFace(disk: nil, load: SystemLoad(cpu: nil, memory: nil)))
 
-    init(menu: NSMenu) {
+    init(menu: NSMenu, showHistory: @escaping () -> Void) {
         let frame = NSRect(x: 0, y: 0, width: 236, height: 194)
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -51,6 +52,16 @@ final class FloatingPanel: NSPanel {
         face.frame = frame
         face.menu = menu
         contentView?.addSubview(face)
+
+        // Keep the control above the draggable face so a press never starts a window drag.
+        let history = NSHostingView(rootView:
+            Button(action: showHistory) { HistoryLabel(layout: .floating) }
+                .buttonStyle(.plain)
+                .help("Show seven days of Mac hardware history")
+        )
+        history.sizingOptions = []
+        history.frame = NSRect(x: 16, y: 12, width: frame.width - 32, height: 26)
+        contentView?.addSubview(history)
 
         let more = NSButton(image: NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "Disk Space menu")!,
                             target: self, action: #selector(openMenu))

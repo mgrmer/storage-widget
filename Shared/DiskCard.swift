@@ -41,7 +41,6 @@ struct DiskCard: View {
     let disk: DiskSpace?
     let load: SystemLoad
     let layout: Layout
-    var date: Date?
     var monochrome = false
     var vps: VPSStatus = .disabled
 
@@ -51,7 +50,7 @@ struct DiskCard: View {
 
     var body: some View {
         if vps.enabled {
-            ComparisonCard(disk: disk, load: load, vps: vps, layout: layout, date: date,
+            ComparisonCard(disk: disk, load: load, vps: vps, layout: layout,
                            ink: ink, accent: accent, monochrome: monochrome)
         } else {
             localCard
@@ -59,7 +58,7 @@ struct DiskCard: View {
     }
 
     private var localCard: some View {
-        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
+        VStack(alignment: .leading, spacing: compact ? 3 : 6) {
             header
             if layout == .medium {
                 HStack(spacing: 16) {
@@ -73,7 +72,7 @@ struct DiskCard: View {
                 }
             } else {
                 diskDetails
-                rule.frame(height: 1).padding(.vertical, compact ? 2 : 4)
+                rule.frame(height: 1).padding(.vertical, compact ? 1 : 2)
                 HStack(spacing: compact ? 3 : 6) {
                     metric("CPU", image: "cpu", value: load.cpuText)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,10 +84,10 @@ struct DiskCard: View {
         .lineLimit(1)
         .foregroundStyle(ink)
         .padding(.horizontal, compact ? 13 : 19)
-        .padding(.vertical, compact ? 12 : 16)
+        .padding(.top, compact ? 10 : 14)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(disk?.summary ?? "Disk unavailable")
-        .accessibilityValue([disk?.level.warning, load.summary, date?.formatted(date: .omitted, time: .shortened)]
+        .accessibilityValue([disk?.level.warning, load.summary]
             .compactMap { $0 }.joined(separator: ", "))
     }
 
@@ -129,7 +128,7 @@ struct DiskCard: View {
             if let disk {
                 HStack(alignment: .firstTextBaseline, spacing: compact ? 4 : 7) {
                     Text(disk.freeText)
-                        .font(.system(size: compact ? 34 : 50, weight: .semibold, design: .rounded))
+                        .font(.system(size: compact ? 30 : 44, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .tracking(-1.5)
                         .foregroundStyle(accent)
@@ -171,11 +170,6 @@ struct DiskCard: View {
             if layout == .floating {
                 // Leave room for the panel's native menu button.
                 Color.clear.frame(width: 24, height: 1)
-            } else if let date {
-                Text(date, style: .time)
-                    .font(.system(size: compact ? 10 : 12, weight: .medium))
-                    .foregroundStyle(ink.opacity(0.65))
-                    .fixedSize()
             }
         }
         .font(.system(size: compact ? 12 : 14, weight: .semibold))
@@ -229,5 +223,28 @@ struct UsageMeter: View {
                     .mask(alignment: .leading) { marks.frame(width: proxy.size.width) }
                 }
         }
+    }
+}
+
+struct HistoryLabel: View {
+    let layout: DiskCard.Layout
+    var monochrome = false
+
+    var body: some View {
+        let ink: Color = monochrome ? .primary : .white
+        HStack(spacing: 4) {
+            Image(systemName: "chart.xyaxis.line")
+            Text("History")
+        }
+        .font(.system(size: layout == .small ? 11 : 12, weight: .semibold))
+        .foregroundStyle(ink.opacity(0.92))
+        .padding(.horizontal, 9)
+        .frame(maxWidth: layout == .floating ? .infinity : nil)
+        .frame(height: layout == .floating ? 26 : 22)
+        .background(ink.opacity(0.11), in: Capsule())
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("History")
+        .accessibilityHint("Show seven days of Mac disk, memory and CPU usage")
     }
 }
