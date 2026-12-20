@@ -14,6 +14,10 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let history = HistoryRecorder()
     private var historyWindow: HistoryWindow?
     private var disk: DiskSpace?
+    private var load = SystemLoad(cpu: nil, memory: nil)
+    private var loadUpdates: Task<Void, Never>?
+    private var vps: VPSStatus = .disabled
+    private var vpsUpdates: Task<Void, Never>?
 
     static func main() {
         let app = NSApplication.shared
@@ -27,15 +31,19 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         defaults.register(defaults: ["keepOnTop": true])
         panel.level = defaults.bool(forKey: "keepOnTop") ? .floating : .normal
-        refresh()
-        if !defaults.bool(forKey: "hidePanel") { panel.orderFrontRegardless() }
+        monitorVPS(!defaults.bool(forKey: "pauseVPS"), startingUp: true)
+        if defaults.bool(forKey: "hidePanel") {
+            refresh()
+        } else {
+            showPanel()
+        }
         menuNeedsUpdate(menu)
 
         let timer = Timer.scheduledTimer(timeInterval: 60, target: self,
                                          selector: #selector(refreshOnEvent(_:)), userInfo: nil, repeats: true)
         timer.tolerance = 5
         NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(refreshOnEvent(_:)), name: NSWorkspace.didWakeNotification, object: nil
+            self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil
         )
         Task { await notifications.start() }
     }
@@ -63,10 +71,61 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
+    @objc private func didWake(_ notification: Notification) {
+        if panel.isVisible { startLoadUpdates() }
+        if vps.enabled { monitorVPS(true) }
+        refresh()
+    }
+
+    private func startLoadUpdates() {
+        loadUpdates?.cancel()
+        loadUpdates = Task {
+            var previousCPU: CPUTicks?
+            while !Task.isCancelled {
+                load = SystemLoad.read(previousCPU: &previousCPU)
+                panel.display(disk, load: load, vps: vps)
+                try? await Task.sleep(for: .seconds(2), tolerance: .milliseconds(200))
+            }
+        }
+    }
+
+    private func monitorVPS(_ enabled: Bool, startingUp: Bool = false) {
+        vpsUpdates?.cancel()
+        if !startingUp { vps = enabled ? .connecting : .disabled }
+        panel.display(disk, load: load, vps: vps)
+        guard enabled else {
+            VPSSnapshot.save(nil)
+            return
+        }
+        vpsUpdates = Task {
+            var wasOnline: Bool?
+            while !Task.isCancelled {
+                let snapshot = await VPSSampler.sample()
+                guard !Task.isCancelled else { return }
+                vps = snapshot?.status(at: .now) ?? .disabled
+                VPSSnapshot.save(snapshot)
+                panel.display(disk, load: load, vps: vps)
+                guard let snapshot else { return }
+                let online = snapshot.line != nil
+                if online != wasOnline {
+                    WidgetCenter.shared.reloadTimelines(ofKind: "DiskSpace")
+                    wasOnline = online
+                }
+                try? await Task.sleep(for: .seconds(online ? 9 : 30))
+            }
+        }
+    }
+
+    @objc private func toggleVPS() {
+        defaults.set(vps.enabled, forKey: "pauseVPS")
+        monitorVPS(!vps.enabled)
+        if !vps.enabled { WidgetCenter.shared.reloadTimelines(ofKind: "DiskSpace") }
+    }
+
     private func refresh(reloadWidget: Bool = false) {
         let previousLevel = disk?.level
         disk = DiskSpace.read()
-        panel.display(disk)
+        panel.display(disk, load: load, vps: vps)
         notifications.update(disk)
         history.sample(disk: disk)
         updateStatusItem()
@@ -95,12 +154,17 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         item(disk.map { "\($0.name) · \($0.freeText) GB free" } ?? "Disk unavailable", nil)
+        if panel.isVisible { item(load.summary, nil) }
+        if vps.enabled { item(vps.summary, nil) }
         item("Refresh Now", #selector(refreshNow), key: "r")
         item("Hardware History…", #selector(showHistory), key: "y")
         item("Storage Settings…", #selector(openStorage))
         menu.addItem(.separator())
         item(panel.isVisible ? "Hide Floating Widget" : "Show Floating Widget", #selector(togglePanel))
         item("Keep on Top", #selector(toggleLevel), checked: panel.level == .floating)
+        if vps.enabled || defaults.bool(forKey: "pauseVPS") {
+            item("Monitor VPS", #selector(toggleVPS), checked: vps.enabled)
+        }
         let login = SMAppService.mainApp.status
         item(login == .requiresApproval ? "Approve Open at Login…" : "Open at Login",
              #selector(toggleLogin), checked: login == .enabled)
@@ -110,11 +174,13 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func refreshNow() {
+        if vps.enabled { monitorVPS(true) }
         refresh(reloadWidget: true)
     }
 
     private func showPanel() {
         defaults.set(false, forKey: "hidePanel")
+        if !panel.isVisible { startLoadUpdates() }
         refresh()
         panel.orderFrontRegardless()
     }
@@ -122,6 +188,7 @@ final class DiskSpaceApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func togglePanel() {
         if panel.isVisible {
             defaults.set(true, forKey: "hidePanel")
+            loadUpdates?.cancel()
             panel.orderOut(nil)
         } else {
             showPanel()

@@ -117,10 +117,10 @@ final class HistoryTests: XCTestCase {
     }
 
     func testCPUTicksHandleCounterWrap() {
-        let earlier = CPUTicks(busy: UInt32.max - 9, idle: 100)
-        let later = CPUTicks(busy: 20, idle: 130)
-        XCTAssertEqual(later.busyFraction(since: earlier)!, 0.5, accuracy: 0.0001)
-        XCTAssertNil(later.busyFraction(since: later))
+        let earlier = CPUTicks(user: UInt32.max - 9, system: 0, idle: 100, nice: 0)
+        let later = CPUTicks(user: 20, system: 0, idle: 130, nice: 0)
+        XCTAssertEqual(later.usage(since: earlier)!, 0.5, accuracy: 0.0001)
+        XCTAssertNil(later.usage(since: later))
     }
 
     private func records(days: Double, every minutes: Double = 60,

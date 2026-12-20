@@ -39,22 +39,97 @@ struct DiskCard: View {
     enum Layout { case floating, small, medium }
 
     let disk: DiskSpace?
+    let load: SystemLoad
     let layout: Layout
     var date: Date?
     var monochrome = false
+    var vps: VPSStatus = .disabled
 
     private var compact: Bool { layout == .small }
     private var ink: Color { monochrome ? .primary : .white }
     private var accent: Color { monochrome ? .primary : disk?.level.color ?? .gray }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        if vps.enabled {
+            ComparisonCard(disk: disk, load: load, vps: vps, layout: layout, date: date,
+                           ink: ink, accent: accent, monochrome: monochrome)
+        } else {
+            localCard
+        }
+    }
+
+    private var localCard: some View {
+        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
             header
-            Spacer(minLength: 4)
+            if layout == .medium {
+                HStack(spacing: 16) {
+                    diskDetails
+                    rule.frame(width: 1)
+                    VStack(alignment: .leading, spacing: 8) {
+                        metric("CPU", image: "cpu", value: load.cpuText)
+                        metric("RAM", image: "memorychip", value: load.memoryText)
+                    }
+                    .frame(width: 72)
+                }
+            } else {
+                diskDetails
+                rule.frame(height: 1).padding(.vertical, compact ? 2 : 4)
+                HStack(spacing: compact ? 3 : 6) {
+                    metric("CPU", image: "cpu", value: load.cpuText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    metric("RAM", image: "memorychip", value: load.memoryText)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
+        .lineLimit(1)
+        .foregroundStyle(ink)
+        .padding(.horizontal, compact ? 13 : 19)
+        .padding(.vertical, compact ? 12 : 16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(disk?.summary ?? "Disk unavailable")
+        .accessibilityValue([disk?.level.warning, load.summary, date?.formatted(date: .omitted, time: .shortened)]
+            .compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var rule: some View {
+        Rectangle().fill(ink.opacity(0.16))
+    }
+
+    @ViewBuilder private func metric(_ label: String, image: String, value: String) -> some View {
+        let title = HStack(spacing: 4) {
+            if !compact { Image(systemName: image) }
+            Text(label)
+        }
+        .font(.system(size: compact ? 11 : 12, weight: .semibold))
+        .foregroundStyle(ink.opacity(0.74))
+        .fixedSize()
+        let number = Text(value)
+            .font(.system(size: layout == .medium ? 23 : compact ? 13 : 16,
+                          weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .minimumScaleFactor(0.65)
+
+        if layout == .medium {
+            VStack(alignment: .leading, spacing: 1) {
+                title
+                number
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: compact ? 3 : 5) {
+                title
+                number
+            }
+        }
+    }
+
+    private var diskDetails: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 0)
             if let disk {
                 HStack(alignment: .firstTextBaseline, spacing: compact ? 4 : 7) {
                     Text(disk.freeText)
-                        .font(.system(size: compact ? 38 : 50, weight: .semibold, design: .rounded))
+                        .font(.system(size: compact ? 34 : 50, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .tracking(-1.5)
                         .foregroundStyle(accent)
@@ -64,11 +139,11 @@ struct DiskCard: View {
                         .foregroundStyle(ink.opacity(0.84))
                         .fixedSize()
                 }
-                Spacer(minLength: 6)
+                Spacer(minLength: compact ? 3 : 5)
                 UsageMeter(fraction: disk.usedFraction, color: accent, ink: ink)
-                    .frame(height: compact ? 15 : 17)
+                    .frame(height: compact ? 10 : 16)
                 footer(disk)
-                    .padding(.top, 8)
+                    .padding(.top, compact ? 4 : 7)
             } else {
                 Label("Disk unavailable", systemImage: "questionmark.circle")
                     .font(.headline)
@@ -80,13 +155,7 @@ struct DiskCard: View {
                     .minimumScaleFactor(0.75)
             }
         }
-        .lineLimit(1)
-        .foregroundStyle(ink)
-        .padding(.horizontal, compact ? 15 : 19)
-        .padding(.vertical, compact ? 15 : 16)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(disk?.summary ?? "Disk unavailable")
-        .accessibilityValue(disk?.level.warning ?? "")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var header: some View {
@@ -94,19 +163,22 @@ struct DiskCard: View {
             Image(systemName: "externaldrive.fill")
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(accent, ink.opacity(0.9))
-            Text(disk?.name ?? "Startup Disk")
-                .truncationMode(.middle)
+            ViewThatFits(in: .horizontal) {
+                Text(disk?.name ?? "Startup Disk")
+                Text(compact ? "Disk" : "Startup Disk")
+            }
             Spacer(minLength: 0)
             if layout == .floating {
                 // Leave room for the panel's native menu button.
                 Color.clear.frame(width: 24, height: 1)
-            } else if layout == .medium, let date {
+            } else if let date {
                 Text(date, style: .time)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: compact ? 10 : 12, weight: .medium))
                     .foregroundStyle(ink.opacity(0.65))
+                    .fixedSize()
             }
         }
-        .font(.system(size: compact ? 13 : 14, weight: .semibold))
+        .font(.system(size: compact ? 12 : 14, weight: .semibold))
     }
 
     private func footer(_ disk: DiskSpace) -> some View {
@@ -134,7 +206,7 @@ struct DiskCard: View {
     }
 }
 
-private struct UsageMeter: View {
+struct UsageMeter: View {
     let fraction: Double
     let color: Color
     let ink: Color

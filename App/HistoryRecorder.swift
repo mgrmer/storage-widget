@@ -26,8 +26,8 @@ final class HistoryRecorder {
         if let lastSample, now.timeIntervalSince(lastSample) < 30 { return }
         lastSample = now
 
-        let ticks = SystemProbe.cpuTicks()
-        let cpu = ticks.flatMap { current in lastTicks.flatMap { current.busyFraction(since: $0) } }
+        let ticks = CPUTicks.read()
+        let cpu = ticks.flatMap { current in lastTicks.flatMap { current.usage(since: $0) } }
         lastTicks = ticks
         let snapshot = HardwareSnapshot(time: now, disk: disk, cpu: cpu, memory: SystemProbe.memory())
         save(accumulator.add(snapshot))

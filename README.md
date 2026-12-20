@@ -1,14 +1,46 @@
 # Disk Space
 
-Disk Space shows how much room is left on your Mac's startup disk. It runs on macOS 14 or later and includes a floating panel and two WidgetKit sizes.
+Disk Space shows free space on your Mac's startup disk, total CPU usage and RAM usage together. It runs on macOS 14 or later and includes a floating panel and two desktop widget sizes.
 
-<img src="assets/disk-space.png" width="732" alt="Example readings. The panel is mint at 28.5 GB free, amber at 14.8 GB and red at 8.6 GB.">
+<img src="assets/disk-space.png" width="732" alt="Example panels with CPU and RAM usage below the disk meter. The meter is mint at 28.5 GB free, amber at 14.8 GB and red at 8.6 GB.">
 
 ## Use the app
 
 Open **Disk Space** in Applications. Drag the panel to move it. Click the three dots or the drive icon in the menu bar to refresh the reading, hide the panel, change **Keep on Top**, or open Storage Settings.
 
+The floating panel updates CPU and RAM about every two seconds. Hiding it pauses those readings. CPU shows the percentage of time all cores combined were busy during the last interval. The first reading takes two samples. RAM estimates the share of physical memory in use by apps, wired memory and compressed data. It excludes file caches and purgeable app memory.
+
 To [add a desktop widget](https://support.apple.com/guide/mac-help/mchl52be5da5/mac), right-click the wallpaper, choose **Edit Widgets**, and search for **Disk Space**. Choose the small or medium size. Clicking a widget shows the floating panel. If macOS dims desktop widgets, the warning text and triangle still show the disk's status.
+
+Both desktop sizes show a snapshot. Click the widget for live CPU and RAM usage.
+
+## Monitor a Linux VPS over SSH
+
+The floating panel and both desktop sizes can show your Mac and one Linux server together. The Mac keeps its disk warnings. The blue meter shows how much of the server's root filesystem is in use.
+
+<img src="assets/vps.png" width="744" alt="Example Mac and VPS readings in the floating panel and the small and medium desktop widgets.">
+
+Use the signed release on the Mac. Choose an SSH alias or a destination that already works from Terminal without a password prompt. Check the server's host key with your provider before trusting a new host. Replace `user@server.example` with that destination. You can append a port number if needed.
+
+```sh
+bash scripts/vps-sample.sh --install user@server.example
+```
+
+If you normally specify an identity with `ssh -i`, use the same option after `--install`.
+
+```sh
+bash scripts/vps-sample.sh --install -i "$HOME/.ssh/my_server" user@server.example
+```
+
+The command tests one reading, then installs a user script on your Mac in `~/Library/Application Scripts/local.diskspace.app.sampler/vps-sample.sh`. This replaces any previous sampler at that path. The script stores the destination, optional port and optional identity path. macOS OpenSSH checks the host key and reads the identity file. The Linux server only needs `sh`, `awk`, `df`, `sleep` and `/proc`. No server installation or T3 link is needed.
+
+A sandboxed helper asks macOS to run the script. Quit and reopen Disk Space after initial setup and make sure **Monitor VPS** is checked in the drive menu. Uncheck it to stop polling and return to the Mac view. To change servers, run the command again with the new destination and choose **Refresh Now**. To troubleshoot, run the command without `--install` to see the SSH error or a line beginning with `v1`.
+
+The app samples the server about every 10 seconds, even with the panel hidden. It reuses the SSH connection for up to 30 seconds between requests. A failed sample shows **Offline** and the app retries after 30 seconds. CPU is the share of all virtual CPU time spent working over a one-second interval. RAM is the share of `MemTotal` that Linux reports as unavailable. Disk space comes from `df -Pk /`.
+
+Keep the Mac app running for VPS snapshots. At each refresh, the desktop widget reads the latest sample from the app's shared container. It marks samples older than 35 seconds offline. The medium widget shows the snapshot time. Debug builds can test the panel with a user script in `~/Library/Application Scripts/local.diskspace.monitor.sampler/`. Only signed release builds share readings with the desktop widgets.
+
+## Mac disk warnings
 
 | Free space | Display | Warning |
 | --- | --- | --- |
@@ -18,7 +50,7 @@ To [add a desktop widget](https://support.apple.com/guide/mac-help/mchl52be5da5/
 
 Leave the app running for notifications. You can hide the panel and select **Open at Login** to keep monitoring after a restart. The app sends one notification when it detects less than 10 GB free. It clears the notification and resets the warning once free space reaches 10 GB.
 
-The app checks about once a minute and when the Mac wakes. The desktop widget requests a new reading after 15 minutes, or 5 minutes when space is low or unavailable. The app also requests an update when a threshold changes. [WidgetKit schedules the actual refresh](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date).
+The app checks disk space about once a minute and when the Mac wakes. The desktop widget requests a new reading after 15 minutes, or 5 minutes when space is low or unavailable. The app also requests an update when a threshold changes. [WidgetKit schedules the actual refresh](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date).
 
 Disk Space reads the startup volume's available capacity without scanning files or counting space macOS might reclaim. It compares bytes before formatting the display. One GB is 1,000,000,000 bytes. An unavailable reading triggers a retry and leaves the warning state unchanged.
 
@@ -46,6 +78,6 @@ xcodebuild -project "Disk Space.xcodeproj" -scheme "Disk Space" \
 ./build.sh
 ```
 
-The script uses a local Developer ID Application certificate, falling back to Apple Development if it finds no Developer ID certificate. You can set `SIGNING_IDENTITY` and `DEVELOPMENT_TEAM` to select another identity and team. The script verifies both signatures. It does not publish or notarize the app.
+The script uses a local Developer ID Application certificate, falling back to Apple Development if it finds no Developer ID certificate. You can set `SIGNING_IDENTITY` and `DEVELOPMENT_TEAM` to select another identity and team. The script verifies the signatures of the app, widget and sampler. It does not publish or notarize the app.
 
 Quit any previous copy, then move `.build/DerivedData/Build/Products/Release/Disk Space.app` to `/Applications` and open it once. Use the system Applications folder for widget discovery. On the test Mac, macOS skipped the widget in `~/Applications`.

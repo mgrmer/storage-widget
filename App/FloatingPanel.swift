@@ -3,10 +3,12 @@ import SwiftUI
 
 private struct PanelFace: View {
     let disk: DiskSpace?
+    let load: SystemLoad
+    var vps: VPSStatus = .disabled
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
-        DiskCard(disk: disk, layout: .floating)
+        DiskCard(disk: disk, load: load, layout: .floating, vps: vps)
             .background(DiskBackground(level: disk?.level))
             .clipShape(shape)
             .overlay(shape.strokeBorder(.white.opacity(0.13), lineWidth: 1))
@@ -30,10 +32,10 @@ private final class DraggableFace: NSHostingView<PanelFace> {
 }
 
 final class FloatingPanel: NSPanel {
-    private let face = DraggableFace(rootView: PanelFace(disk: nil))
+    private let face = DraggableFace(rootView: PanelFace(disk: nil, load: SystemLoad(cpu: nil, memory: nil)))
 
     init(menu: NSMenu) {
-        let frame = NSRect(x: 0, y: 0, width: 236, height: 154)
+        let frame = NSRect(x: 0, y: 0, width: 236, height: 194)
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         title = "Disk Space"
@@ -65,8 +67,8 @@ final class FloatingPanel: NSPanel {
         setFrameAutosaveName("DiskSpacePanel")
     }
 
-    func display(_ disk: DiskSpace?) {
-        face.rootView = PanelFace(disk: disk)
+    func display(_ disk: DiskSpace?, load: SystemLoad, vps: VPSStatus) {
+        face.rootView = PanelFace(disk: disk, load: load, vps: vps)
     }
 
     @objc private func openMenu(_ sender: NSButton) {
